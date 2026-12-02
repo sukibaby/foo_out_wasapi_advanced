@@ -19,16 +19,21 @@ inline constexpr TipEntry kTooltips[] = {
      L"Use this for bit-perfect output."},
 
     // ---- Options ----
-    {IDC_CHK_APPVOLUME, L"Use foobar2000's own volume control instead of the Windows volume control. In shared mode this "
-                        L"changes only this program's volume; in exclusive mode the volume is applied in software. "
-                        L"This option isn't user-configurable when using Exclusive mode."},
+    {IDC_CHK_APPVOLUME,
+     L"Use foobar2000's own volume control instead of the Windows volume control. In shared mode this "
+     L"changes only this program's volume; in exclusive mode the volume is applied in software. "
+     L"This option isn't user-configurable when using Exclusive mode."},
 
-    {IDC_CHK_GAPLESS, L"Keeps already-queued audio when the next track starts, so there are no gaps between tracks. "
-                      L"If disabled, the output is flushed at every track change."},
+    {IDC_CHK_GAPLESS,
+     L"Keeps already-queued audio when the next track starts, so that, in theory, there are no gaps between tracks. "
+     L"If disabled, the output is flushed at every track change. Some devices may get stuck when attempting to change "
+     L"tracks without this disabled. Additionally, you may likely still be able to achieve gapless playback with this "
+     L"setting disabled."},
 
-    {IDC_CHK_AUTODISCONNECT, L"If this is enabled, other programs can take control of the audio device if foobar2000 isn't "
-                             L"actively playing audio. Disable this if you want foobar2000 to lock the audio device even "
-                             L"when nothing is being played."},
+    {IDC_CHK_AUTODISCONNECT,
+     L"If this is enabled, other programs can take control of the audio device if foobar2000 isn't "
+     L"actively playing audio. Disable this if you want foobar2000 to lock the audio device even "
+     L"when nothing is being played."},
 
     {IDC_CHK_MONO2STEREO, L"Upmixes mono to stereo from within foobar2000."},
 
