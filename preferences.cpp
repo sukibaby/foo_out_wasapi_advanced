@@ -10,7 +10,7 @@
 
 using namespace wcfg;
 
-DECLARE_COMPONENT_VERSION("WASAPI advanced output", "1.1.1",
+DECLARE_COMPONENT_VERSION("WASAPI advanced output", "1.1.2",
                           "Configurable WASAPI output component featuring shared/exclusive modes,\n"
                           "buffer tuning, & more.\n\n"
                           "github.com/sukibaby/foo_out_wasapi_advanced\n\n"
