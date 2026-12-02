@@ -2,9 +2,14 @@
 #include <foobar2000/SDK/foobar2000.h>
 
 // Persistent settings for the WASAPI output. Floats are stored as integers (x100).
-namespace wcfg {
+namespace wcfg
+{
 
-enum { mode_shared = 0, mode_exclusive = 1 };
+enum
+{
+    mode_shared = 0,
+    mode_exclusive = 1
+};
 
 extern cfg_int cfg_mode;            // mode_shared / mode_exclusive
 extern cfg_int cfg_app_volume;      // use app volume control instead of Windows volume
@@ -40,9 +45,21 @@ constexpr int kStartMin = 100, kStartMax = 4000, kStartDef = 100;
 
 constexpr DWORD kIdleDisconnectMs = 5000;
 
-inline double clampd(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
-inline double buffer_mult() { return clampd(cfg_buffer_x100 / 100.0, kBufferMin / 100.0, kBufferMax / 100.0); }
-inline double ring_mult() { return clampd(cfg_ring_x100 / 100.0, kRingMin / 100.0, kRingMax / 100.0); }
-inline double start_mult() { return clampd(cfg_start_x100 / 100.0, kStartMin / 100.0, kStartMax / 100.0); }
+inline double clampd(double v, double lo, double hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+inline double buffer_mult()
+{
+    return clampd(cfg_buffer_x100 / 100.0, kBufferMin / 100.0, kBufferMax / 100.0);
+}
+inline double ring_mult()
+{
+    return clampd(cfg_ring_x100 / 100.0, kRingMin / 100.0, kRingMax / 100.0);
+}
+inline double start_mult()
+{
+    return clampd(cfg_start_x100 / 100.0, kStartMin / 100.0, kStartMax / 100.0);
+}
 
 } // namespace wcfg

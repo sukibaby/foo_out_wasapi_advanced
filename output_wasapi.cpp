@@ -1,14 +1,14 @@
 // WASAPI output for foobar2000 (shared / exclusive), configurable via preferences page.
-#include <foobar2000/helpers/foobar2000+atl.h>
-#include <initguid.h>
-#include <mmdeviceapi.h>
+#include "config.hpp"
 #include <audioclient.h>
 #include <avrt.h>
-#include <functiondiscoverykeys_devpkey.h>
-#include <vector>
 #include <cmath>
 #include <cstring>
-#include "config.hpp"
+#include <foobar2000/helpers/foobar2000+atl.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <initguid.h>
+#include <mmdeviceapi.h>
+#include <vector>
 
 #pragma comment(lib, "avrt.lib")
 #pragma comment(lib, "ole32.lib")
@@ -23,25 +23,29 @@ static const GUID guid_default_device = {0x7b2d9f64, 0x3a0c, 0x4c55, {0x8e, 0x1a
 static const GUID kSubPCM = {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
 static const GUID kSubFloat = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
 
-static pfc::string8 to_utf8(const wchar_t *w) {
+static pfc::string8 to_utf8(const wchar_t *w)
+{
     pfc::string8 out;
     out = pfc::stringcvt::string_utf8_from_wide(w).get_ptr();
     return out;
 }
 
-static GUID endpoint_guid(const wchar_t *id) {
+static GUID endpoint_guid(const wchar_t *id)
+{
     pfc::string8 u = to_utf8(id);
     return hasher_md5::get()->process_single_string(u).asGUID();
 }
 
 // Resolves the endpoint selected in foobar2000 (or the default one). Returns nullptr on success,
 // otherwise a short description of what failed.
-static const char *find_endpoint(const GUID &guid, CComPtr<IMMDevice> &out) {
+static const char *find_endpoint(const GUID &guid, CComPtr<IMMDevice> &out)
+{
     out.Release();
     CComPtr<IMMDeviceEnumerator> en;
     if (FAILED(en.CoCreateInstance(__uuidof(MMDeviceEnumerator))))
         return "Cannot create device enumerator";
-    if (guid == guid_default_device || guid == pfc::guid_null) {
+    if (guid == guid_default_device || guid == pfc::guid_null)
+    {
         if (FAILED(en->GetDefaultAudioEndpoint(eRender, eConsole, &out)))
             return "No default render device";
         return nullptr;
@@ -51,7 +55,8 @@ static const char *find_endpoint(const GUID &guid, CComPtr<IMMDevice> &out) {
         return "Cannot enumerate devices";
     UINT n = 0;
     col->GetCount(&n);
-    for (UINT i = 0; i < n; ++i) {
+    for (UINT i = 0; i < n; ++i)
+    {
         CComPtr<IMMDevice> d;
         if (FAILED(col->Item(i, &d)))
             continue;
@@ -60,7 +65,8 @@ static const char *find_endpoint(const GUID &guid, CComPtr<IMMDevice> &out) {
             continue;
         const bool match = (endpoint_guid(id) == guid);
         CoTaskMemFree(id);
-        if (match) {
+        if (match)
+        {
             out = d;
             return nullptr;
         }
@@ -70,7 +76,8 @@ static const char *find_endpoint(const GUID &guid, CComPtr<IMMDevice> &out) {
 
 // The sample rate configured for the device in Windows (Sound > Properties > Advanced > Default Format),
 // which is the format of the shared-mode mix. Returns 0 if it cannot be determined.
-static unsigned query_device_mix_rate(const GUID &deviceGuid) {
+static unsigned query_device_mix_rate(const GUID &deviceGuid)
+{
     CComPtr<IMMDevice> dev;
     if (find_endpoint(deviceGuid, dev))
         return 0;
@@ -82,33 +89,44 @@ static unsigned query_device_mix_rate(const GUID &deviceGuid) {
         return 0;
     const unsigned rate = mix->nSamplesPerSec;
     CoTaskMemFree(mix);
-    return (rate >= 8000 && rate <= INT_MAX) ? rate : 0; // i think 768khz is the highest sample rate supported but don't want to implement
-                                                         // an arbitrary limit when this could increase in the future
+    return (rate >= 8000 && rate <= INT_MAX)
+               ? rate
+               : 0; // i think 768khz is the highest sample rate supported but don't want to implement
+                    // an arbitrary limit when this could increase in the future
 }
 
 // Errors that are always shown versus errors that may be hidden by "Suppress diagnostic error messages".
 //  Fatal      - the device could not be set up at all (not found, cannot activate, Initialize failed, ...).
 //  Diagnostic - a secondary failure while finishing setup (buffer size / event / render client queries).
-enum class ErrorLevel { Fatal, Diagnostic };
+enum class ErrorLevel
+{
+    Fatal,
+    Diagnostic
+};
 
-struct SampleFmt {
+struct SampleFmt
+{
     int container;
     int valid;
     bool isFloat;
 };
 
-class output_wasapi : public output_impl {
+class output_wasapi : public output_impl
+{
   public:
     output_wasapi(const GUID &device, double /*buffer_length*/, bool /*dither*/, t_uint32 bitdepth)
-        : m_deviceGuid(device), m_bitdepth(bitdepth) {
+        : m_deviceGuid(device), m_bitdepth(bitdepth)
+    {
         InitializeCriticalSection(&m_lock);
         m_stopEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
         m_bufEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
         QueryPerformanceFrequency(&m_qpcFreq);
     }
 
-    ~output_wasapi() {
-        if (m_thread) {
+    ~output_wasapi()
+    {
+        if (m_thread)
+        {
             SetEvent(m_stopEvent);
             WaitForSingleObject(m_thread, INFINITE);
             CloseHandle(m_thread);
@@ -122,16 +140,41 @@ class output_wasapi : public output_impl {
     }
 
     // ---- output_entry statics ----
-    static GUID g_get_guid() { return guid_output_wasapi; }
-    static const char *g_get_name() { return "WASAPI"; }
-    static bool g_advanced_settings_query() { return false; }
-    static bool g_needs_bitdepth_config() { return true; }
-    static bool g_needs_dither_config() { return false; }
-    static bool g_needs_device_list_prefixes() { return false; }
-    static bool g_supports_multiple_streams() { return false; }
-    static bool g_is_high_latency() { return false; }
+    static GUID g_get_guid()
+    {
+        return guid_output_wasapi;
+    }
+    static const char *g_get_name()
+    {
+        return "WASAPI";
+    }
+    static bool g_advanced_settings_query()
+    {
+        return false;
+    }
+    static bool g_needs_bitdepth_config()
+    {
+        return true;
+    }
+    static bool g_needs_dither_config()
+    {
+        return false;
+    }
+    static bool g_needs_device_list_prefixes()
+    {
+        return false;
+    }
+    static bool g_supports_multiple_streams()
+    {
+        return false;
+    }
+    static bool g_is_high_latency()
+    {
+        return false;
+    }
 
-    static void g_enum_devices(output_device_enum_callback &cb) {
+    static void g_enum_devices(output_device_enum_callback &cb)
+    {
         cb.on_device(guid_default_device, "Default Device", 14);
         CComPtr<IMMDeviceEnumerator> en;
         if (FAILED(en.CoCreateInstance(__uuidof(MMDeviceEnumerator))))
@@ -141,7 +184,8 @@ class output_wasapi : public output_impl {
             return;
         UINT n = 0;
         col->GetCount(&n);
-        for (UINT i = 0; i < n; ++i) {
+        for (UINT i = 0; i < n; ++i)
+        {
             CComPtr<IMMDevice> dev;
             if (FAILED(col->Item(i, &dev)))
                 continue;
@@ -155,7 +199,8 @@ class output_wasapi : public output_impl {
                 continue;
             PROPVARIANT v;
             PropVariantInit(&v);
-            if (SUCCEEDED(ps->GetValue(PKEY_Device_FriendlyName, &v)) && v.vt == VT_LPWSTR) {
+            if (SUCCEEDED(ps->GetValue(PKEY_Device_FriendlyName, &v)) && v.vt == VT_LPWSTR)
+            {
                 pfc::string8 name = to_utf8(v.pwszVal);
                 cb.on_device(g, name.c_str(), (unsigned)name.length());
             }
@@ -164,7 +209,8 @@ class output_wasapi : public output_impl {
     }
 
     // ---- output_impl ----
-    void open(audio_chunk::spec_t const &spec) {
+    void open(audio_chunk::spec_t const &spec)
+    {
         EnterCriticalSection(&m_lock);
         m_rate = spec.sampleRate;
         m_srcCh = spec.chanCount;
@@ -188,8 +234,10 @@ class output_wasapi : public output_impl {
     // Fatal errors are always reported to the user. Diagnostic-level errors can be hidden with the
     // "Suppress diagnostic error messages" option: exception_output_interrupted is the SDK's
     // "do not complain to user" exception, and the details go to the foobar2000 console instead.
-    [[noreturn]] void throw_open_failure() {
-        if (m_lastErrorLevel == ErrorLevel::Diagnostic && cfg_suppress_diag) {
+    [[noreturn]] void throw_open_failure()
+    {
+        if (m_lastErrorLevel == ErrorLevel::Diagnostic && cfg_suppress_diag)
+        {
             FB2K_console_formatter() << "WASAPI: " << m_lastError.c_str() << " (error popup suppressed)";
             throw exception_output_interrupted();
         }
@@ -198,33 +246,41 @@ class output_wasapi : public output_impl {
 
     // Lets foobar2000 resample to the rate configured for this device in Windows. A nonzero return makes the
     // core inject its resampler in front of this output; zero leaves the stream at its own rate.
-    unsigned get_forced_sample_rate() override {
+    unsigned get_forced_sample_rate() override
+    {
         if (!cfg_match_rate)
             return 0;
-        if (!m_deviceRateQueried) {
+        if (!m_deviceRateQueried)
+        {
             m_deviceRate = query_device_mix_rate(m_deviceGuid);
             m_deviceRateQueried = true;
             if (m_deviceRate)
-                FB2K_console_formatter() << "WASAPI: matching the device's configured sample rate, " << m_deviceRate << " Hz";
+                FB2K_console_formatter() << "WASAPI: matching the device's configured sample rate, " << m_deviceRate
+                                         << " Hz";
             else
-                FB2K_console_formatter() << "WASAPI: could not read the device's configured sample rate, leaving it unchanged";
+                FB2K_console_formatter()
+                    << "WASAPI: could not read the device's configured sample rate, leaving it unchanged";
         }
         return m_deviceRate;
     }
 
-    void write(const audio_chunk &chunk) {
+    void write(const audio_chunk &chunk)
+    {
         EnterCriticalSection(&m_lock);
         const audio_sample *in = chunk.get_data();
         size_t frames = chunk.get_sample_count();
         size_t space = m_ringFrames - m_ringCount;
         if (frames > space)
             frames = space; // foobar normally respects can_write_samples()
-        for (size_t i = 0; i < frames; ++i) {
+        for (size_t i = 0; i < frames; ++i)
+        {
             size_t wr = (m_ringRead + m_ringCount) % m_ringFrames;
             float *dst = &m_ring[wr * m_devCh];
-            if (m_expandMono) {
+            if (m_expandMono)
+            {
                 dst[0] = dst[1] = (float)in[i];
-            } else
+            }
+            else
                 for (uint32_t c = 0; c < m_srcCh; ++c)
                     dst[c] = (float)in[i * m_srcCh + c];
             ++m_ringCount;
@@ -234,17 +290,20 @@ class output_wasapi : public output_impl {
         LeaveCriticalSection(&m_lock);
     }
 
-    t_size can_write_samples() {
+    t_size can_write_samples()
+    {
         EnterCriticalSection(&m_lock);
         t_size n = m_ringFrames - m_ringCount;
         LeaveCriticalSection(&m_lock);
         return n;
     }
 
-    t_size get_latency_samples() {
+    t_size get_latency_samples()
+    {
         EnterCriticalSection(&m_lock);
         t_size n = m_ringCount;
-        if (m_client && m_started) {
+        if (m_client && m_started)
+        {
             uint64_t played = played_frames();
             if (m_submitted > played)
                 n += (t_size)(m_submitted - played);
@@ -253,17 +312,25 @@ class output_wasapi : public output_impl {
         return n;
     }
 
-    void on_update() {}
+    void on_update()
+    {
+    }
 
-    void pause(bool state) {
+    void pause(bool state)
+    {
         EnterCriticalSection(&m_lock);
         m_paused = state;
-        if (state) {
+        if (state)
+        {
             stop_client();
             m_pauseTick = GetTickCount();
-        } else {
-            if (!m_client) {
-                if (!init_client()) {
+        }
+        else
+        {
+            if (!m_client)
+            {
+                if (!init_client())
+                {
                     LeaveCriticalSection(&m_lock);
                     return;
                 }
@@ -275,7 +342,8 @@ class output_wasapi : public output_impl {
     }
 
     // output_impl defers this until its own queue is empty (end of stream / nothing more coming).
-    void on_force_play() {
+    void on_force_play()
+    {
         EnterCriticalSection(&m_lock);
         m_forceStart = true;
         try_start();
@@ -285,16 +353,19 @@ class output_wasapi : public output_impl {
     // Must be overridden: the SDK's default implementation calls get_latency_info(), which calls back into
     // get_latency_samples_v2() -> is_progressing() and recurses until the stack overflows.
     // Reports whether the WASAPI client is actually running right now.
-    bool is_progressing() {
+    bool is_progressing()
+    {
         EnterCriticalSection(&m_lock);
         const bool playing = (m_client != nullptr) && m_started && !m_paused;
         LeaveCriticalSection(&m_lock);
         return playing;
     }
 
-    void on_flush() {
+    void on_flush()
+    {
         EnterCriticalSection(&m_lock);
-        if (m_client) {
+        if (m_client)
+        {
             stop_client();
             m_client->Reset();
         }
@@ -306,20 +377,25 @@ class output_wasapi : public output_impl {
         LeaveCriticalSection(&m_lock);
     }
 
-    void on_flush_changing_track() {
+    void on_flush_changing_track()
+    {
         // Gapless: keep already-queued audio so the next track follows seamlessly.
         if (cfg_gapless)
             return;
         on_flush();
     }
 
-    void volume_set(double dB) {
+    void volume_set(double dB)
+    {
         EnterCriticalSection(&m_lock);
-        if (app_volume_enabled()) {
+        if (app_volume_enabled())
+        {
             m_gain = (float)std::pow(10.0, dB / 20.0);
             if (m_simpleVol)
                 m_simpleVol->SetMasterVolume(m_gain, nullptr);
-        } else {
+        }
+        else
+        {
             m_gain = 1.0f;
         }
         LeaveCriticalSection(&m_lock);
@@ -327,30 +403,38 @@ class output_wasapi : public output_impl {
 
   private:
     // Exclusive mode bypasses the Windows mixer, so app-side volume is always required there.
-    bool app_volume_enabled() const { return m_exclusive || cfg_mode == mode_exclusive || cfg_app_volume; }
+    bool app_volume_enabled() const
+    {
+        return m_exclusive || cfg_mode == mode_exclusive || cfg_app_volume;
+    }
 
     // ---------- device / client setup (call with lock held) ----------
-    bool activate_device() {
+    bool activate_device()
+    {
         if (const char *err = find_endpoint(m_deviceGuid, m_dev))
             return fail(ErrorLevel::Fatal, err);
         return true;
     }
 
     // Records why opening failed; always returns false so callers can "return fail(...)".
-    bool fail(ErrorLevel level, const char *msg) {
+    bool fail(ErrorLevel level, const char *msg)
+    {
         m_lastError = msg;
         m_lastErrorLevel = level;
         return false;
     }
-    bool fail_hr(ErrorLevel level, const char *what, HRESULT hr) {
+    bool fail_hr(ErrorLevel level, const char *what, HRESULT hr)
+    {
         char msg[128];
         snprintf(msg, sizeof(msg), "%s (0x%08X)", what, (unsigned)hr);
         return fail(level, msg);
     }
 
-    std::vector<SampleFmt> candidate_formats() const {
+    std::vector<SampleFmt> candidate_formats() const
+    {
         std::vector<SampleFmt> v;
-        if (!m_exclusive) {
+        if (!m_exclusive)
+        {
             v.push_back({4, 32, true});
             return v;
         }
@@ -367,11 +451,13 @@ class output_wasapi : public output_impl {
         };
         if (bd == 16)
             add({2, 16, false});
-        if (bd == 24) {
+        if (bd == 24)
+        {
             add({3, 24, false});
             add({4, 24, false});
         }
-        if (bd == 32) {
+        if (bd == 32)
+        {
             add({4, 32, false});
             add({4, 32, true});
         }
@@ -384,7 +470,8 @@ class output_wasapi : public output_impl {
         return v;
     }
 
-    WAVEFORMATEXTENSIBLE make_format(const SampleFmt &f) const {
+    WAVEFORMATEXTENSIBLE make_format(const SampleFmt &f) const
+    {
         WAVEFORMATEXTENSIBLE w = {};
         w.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
         w.Format.nChannels = (WORD)m_devCh;
@@ -399,9 +486,11 @@ class output_wasapi : public output_impl {
         return w;
     }
 
-    bool init_client() {
+    bool init_client()
+    {
         release_client();
-        for (const SampleFmt &f : candidate_formats()) {
+        for (const SampleFmt &f : candidate_formats())
+        {
             if (try_init_with(f))
                 return true;
         }
@@ -410,24 +499,29 @@ class output_wasapi : public output_impl {
         return false;
     }
 
-    bool try_init_with(const SampleFmt &f) {
-        for (int attempt = 0; attempt < 2; ++attempt) {
+    bool try_init_with(const SampleFmt &f)
+    {
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
             if (!activate_device())
                 return false;
             m_client.Release();
-            if (FAILED(m_dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void **)&m_client))) {
+            if (FAILED(m_dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void **)&m_client)))
+            {
                 return fail(ErrorLevel::Fatal, "Cannot activate IAudioClient");
             }
             WAVEFORMATEXTENSIBLE wf = make_format(f);
             AUDCLNT_SHAREMODE sm = m_exclusive ? AUDCLNT_SHAREMODE_EXCLUSIVE : AUDCLNT_SHAREMODE_SHARED;
 
-            if (cfg_check_format) {
+            if (cfg_check_format)
+            {
                 WAVEFORMATEX *closest = nullptr;
                 HRESULT hr = m_client->IsFormatSupported(sm, &wf.Format, m_exclusive ? nullptr : &closest);
                 if (closest)
                     CoTaskMemFree(closest);
                 // In shared mode we ask for auto-conversion, so S_FALSE is acceptable.
-                if (hr != S_OK && !(!m_exclusive && hr == S_FALSE)) {
+                if (hr != S_OK && !(!m_exclusive && hr == S_FALSE))
+                {
                     m_client.Release();
                     return fail(ErrorLevel::Fatal, "Format not supported (IsFormatSupported)");
                 }
@@ -445,13 +539,15 @@ class output_wasapi : public output_impl {
                 flags |= AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
 
             HRESULT hr = m_client->Initialize(sm, flags, dur, m_exclusive ? dur : 0, &wf.Format, nullptr);
-            if (hr == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED && m_exclusive && attempt == 0) {
+            if (hr == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED && m_exclusive && attempt == 0)
+            {
                 UINT32 frames = 0;
                 m_client->GetBufferSize(&frames);
                 m_alignedDuration = (REFERENCE_TIME)(10000000.0 * frames / m_rate + 0.5);
                 continue; // re-activate and retry with the aligned duration
             }
-            if (FAILED(hr)) {
+            if (FAILED(hr))
+            {
                 m_client.Release();
                 return fail_hr(ErrorLevel::Fatal, "IAudioClient::Initialize failed", hr);
             }
@@ -462,24 +558,28 @@ class output_wasapi : public output_impl {
 
         // The device itself initialized; failures from here on are secondary (diagnostic level).
         HRESULT hr2 = m_client->SetEventHandle(m_bufEvent);
-        if (FAILED(hr2)) {
+        if (FAILED(hr2))
+        {
             m_client.Release();
             return fail_hr(ErrorLevel::Diagnostic, "SetEventHandle failed", hr2);
         }
         hr2 = m_client->GetBufferSize(&m_bufFrames);
-        if (FAILED(hr2)) {
+        if (FAILED(hr2))
+        {
             m_client.Release();
             return fail_hr(ErrorLevel::Diagnostic, "GetBufferSize failed", hr2);
         }
         hr2 = m_client->GetService(__uuidof(IAudioRenderClient), (void **)&m_render);
-        if (FAILED(hr2)) {
+        if (FAILED(hr2))
+        {
             m_client.Release();
             return fail_hr(ErrorLevel::Diagnostic, "No render client", hr2);
         }
         m_client->GetService(__uuidof(IAudioClock), (void **)&m_clock);
         if (m_clock)
             m_clock->GetFrequency(&m_clockFreq);
-        if (!m_exclusive && app_volume_enabled()) {
+        if (!m_exclusive && app_volume_enabled())
+        {
             m_client->GetService(__uuidof(ISimpleAudioVolume), (void **)&m_simpleVol);
             if (m_simpleVol)
                 m_simpleVol->SetMasterVolume(m_gain, nullptr);
@@ -488,7 +588,8 @@ class output_wasapi : public output_impl {
         // Ring buffer: sized in device-buffer multiples (only allocated once, kept across re-inits).
         size_t ringFrames = (size_t)std::ceil(m_bufFrames * ring_mult());
         size_t startFrames = (size_t)std::ceil(m_bufFrames * start_mult());
-        if (m_ring.empty() || m_ringFrames != ringFrames) {
+        if (m_ring.empty() || m_ringFrames != ringFrames)
+        {
             std::vector<float> old;
             m_ringFrames = ringFrames;
             m_ring.assign(m_ringFrames * m_devCh, 0.0f);
@@ -503,11 +604,14 @@ class output_wasapi : public output_impl {
         return true;
     }
 
-    void stop_client() {
-        if (m_client && m_started) {
+    void stop_client()
+    {
+        if (m_client && m_started)
+        {
             m_client->Stop();
             m_started = false;
-            if (m_sysRunning) {
+            if (m_sysRunning)
+            {
                 LARGE_INTEGER now;
                 QueryPerformanceCounter(&now);
                 m_sysAccum += now.QuadPart - m_sysStart.QuadPart;
@@ -516,7 +620,8 @@ class output_wasapi : public output_impl {
         }
     }
 
-    void release_client() {
+    void release_client()
+    {
         stop_client();
         m_simpleVol.Release();
         m_clock.Release();
@@ -527,7 +632,8 @@ class output_wasapi : public output_impl {
     }
 
     // ---------- playback control (lock held) ----------
-    void try_start() {
+    void try_start()
+    {
         if (!m_client || m_paused || m_started)
             return;
         if (!m_forceStart && m_ringCount < m_startFrames)
@@ -535,21 +641,25 @@ class output_wasapi : public output_impl {
         if (m_ringCount == 0)
             return;
         fill_device(); // prime the device buffer before Start()
-        if (SUCCEEDED(m_client->Start())) {
+        if (SUCCEEDED(m_client->Start()))
+        {
             m_started = true;
             QueryPerformanceCounter(&m_sysStart);
             m_sysRunning = true;
         }
     }
 
-    uint64_t played_frames() {
-        if (cfg_clock_wasapi && m_clock && m_clockFreq) {
+    uint64_t played_frames()
+    {
+        if (cfg_clock_wasapi && m_clock && m_clockFreq)
+        {
             UINT64 pos = 0;
             if (SUCCEEDED(m_clock->GetPosition(&pos, nullptr)))
                 return (uint64_t)((double)pos * m_rate / (double)m_clockFreq);
         }
         int64_t ticks = m_sysAccum;
-        if (m_sysRunning) {
+        if (m_sysRunning)
+        {
             LARGE_INTEGER now;
             QueryPerformanceCounter(&now);
             ticks += now.QuadPart - m_sysStart.QuadPart;
@@ -559,7 +669,8 @@ class output_wasapi : public output_impl {
     }
 
     // Pull frames from the ring into the device buffer, converting float -> device format.
-    void fill_device() {
+    void fill_device()
+    {
         if (!m_client || !m_render)
             return;
         UINT32 pad = 0;
@@ -574,7 +685,8 @@ class output_wasapi : public output_impl {
 
         size_t take = m_ringCount < n ? m_ringCount : n;
         const float gain = (m_exclusive && app_volume_enabled()) ? m_gain : 1.0f;
-        for (size_t i = 0; i < take; ++i) {
+        for (size_t i = 0; i < take; ++i)
+        {
             const float *s = &m_ring[((m_ringRead + i) % m_ringFrames) * m_devCh];
             convert_frame(s, dst + i * m_devCh * m_fmt.container, gain);
         }
@@ -586,10 +698,13 @@ class output_wasapi : public output_impl {
         m_submitted += n;
     }
 
-    void convert_frame(const float *s, BYTE *d, float gain) const {
-        for (uint32_t c = 0; c < m_devCh; ++c) {
+    void convert_frame(const float *s, BYTE *d, float gain) const
+    {
+        for (uint32_t c = 0; c < m_devCh; ++c)
+        {
             float x = s[c] * gain;
-            if (m_fmt.isFloat) {
+            if (m_fmt.isFloat)
+            {
                 memcpy(d + c * 4, &x, 4);
                 continue;
             }
@@ -607,14 +722,19 @@ class output_wasapi : public output_impl {
     }
 
     // ---------- render thread ----------
-    static DWORD WINAPI thread_proc(LPVOID p) { return ((output_wasapi *)p)->run(); }
+    static DWORD WINAPI thread_proc(LPVOID p)
+    {
+        return ((output_wasapi *)p)->run();
+    }
 
-    DWORD run() {
+    DWORD run()
+    {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         DWORD task = 0;
         HANDLE mm = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
         HANDLE h[2] = {m_stopEvent, m_bufEvent};
-        for (;;) {
+        for (;;)
+        {
             DWORD r = WaitForMultipleObjects(2, h, FALSE, 100);
             if (r == WAIT_OBJECT_0)
                 break;
@@ -622,7 +742,8 @@ class output_wasapi : public output_impl {
             if (r == WAIT_OBJECT_0 + 1 && m_started)
                 fill_device();
             try_start();
-            if (cfg_auto_disconnect && m_paused && m_client && GetTickCount() - m_pauseTick > kIdleDisconnectMs) {
+            if (cfg_auto_disconnect && m_paused && m_client && GetTickCount() - m_pauseTick > kIdleDisconnectMs)
+            {
                 release_client(); // device is re-opened on resume
             }
             LeaveCriticalSection(&m_lock);

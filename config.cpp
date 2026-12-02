@@ -1,6 +1,7 @@
 #include "config.hpp"
 
-namespace wcfg {
+namespace wcfg
+{
 
 // Each variable needs its own unique GUID.
 static const GUID g_mode = {0x4c1a7e10, 0x2b6d, 0x4f0a, {0x9a, 0x11, 0x61, 0x0c, 0x3e, 0x51, 0x70, 0x01}};
