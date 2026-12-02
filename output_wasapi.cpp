@@ -1,28 +1,20 @@
-// WASAPI output for foobar2000 (shared / exclusive), configurable via preferences page.
-#include "config.hpp"
-#include <audioclient.h>
-#include <avrt.h>
-#include <cmath>
-#include <cstring>
+// clang-format off
 #include <foobar2000/helpers/foobar2000+atl.h>
-#include <functiondiscoverykeys_devpkey.h>
 #include <initguid.h>
 #include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <avrt.h>
+#include <functiondiscoverykeys_devpkey.h>
 #include <vector>
+#include <cmath>
+#include <cstring>
+#include "config.hpp"
+// clang-format on
 
 #pragma comment(lib, "avrt.lib")
 #pragma comment(lib, "ole32.lib")
 
 using namespace wcfg;
-
-// {7b2d9f64-3a0c-4c55-8e1a-52d1c9a7e0f3}
-static const GUID guid_output_wasapi = {0x7b2d9f64, 0x3a0c, 0x4c55, {0x8e, 0x1a, 0x52, 0xd1, 0xc9, 0xa7, 0xe0, 0xf3}};
-// {7b2d9f64-3a0c-4c55-8e1a-52d1c9a7e0f4}  -- "default device" entry
-static const GUID guid_default_device = {0x7b2d9f64, 0x3a0c, 0x4c55, {0x8e, 0x1a, 0x52, 0xd1, 0xc9, 0xa7, 0xe0, 0xf4}};
-
-static const GUID kSubPCM = {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
-static const GUID kSubFloat = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
-
 static pfc::string8 to_utf8(const wchar_t *w)
 {
     pfc::string8 out;

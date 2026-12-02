@@ -1,10 +1,12 @@
+// clang-format off
+#include <foobar2000/helpers/foobar2000+atl.h>
+#include <foobar2000/SDK/coreDarkMode.h>
 #include "config.hpp"
 #include "resource.hpp"
 #include "tooltips.hpp"
 #include <algorithm>
-#include <foobar2000/SDK/coreDarkMode.h>
-#include <foobar2000/helpers/foobar2000+atl.h>
 #include <vector>
+// clang-format on
 
 using namespace wcfg;
 
