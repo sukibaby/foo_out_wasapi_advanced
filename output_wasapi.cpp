@@ -724,6 +724,9 @@ class output_wasapi : public output_impl
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         DWORD task = 0;
         HANDLE mm = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
+        if (mm && !AvSetMmThreadPriority(mm, AVRT_PRIORITY_HIGH))
+            FB2K_console_formatter() << "WASAPI: unable to set render thread MMCSS priority to High (error "
+                                     << GetLastError() << ")";
         HANDLE h[2] = {m_stopEvent, m_bufEvent};
         for (;;)
         {
