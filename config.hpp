@@ -24,7 +24,7 @@ extern cfg_int cfg_start_x100;    // start-playing threshold, multiplier of devi
 // Used for a fresh install (config.cpp) and by the "Reset page" button (preferences.cpp).
 constexpr int kDefMode = mode_shared; // mode_shared / mode_exclusive
 constexpr int kDefAppVolume = 0;      // Enable volume control (forced on in exclusive mode)
-constexpr int kDefGapless = 1;        // Gapless mode playback
+constexpr int kDefGapless = 0;        // Gapless mode playback
 constexpr int kDefAutoDisconnect = 1; // Automatically disconnect when idle
 constexpr int kDefMonoToStereo = 0;   // Convert mono to stereo
 constexpr int kDefCheckFormat = 0;    // Call IsFormatSupported before Initialize
